@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>音感訓練</title>
+<style>
+:root{color-scheme:dark;--bg:#12141a;--card:#1c1f28;--line:#2c303c;--text:#e8eaf0;--mute:#8b90a0;--acc:#6ea8ff;--accT:#0b1220;--ok:#5fd38d;--bad:#ff7a7a;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}[hidden]{display:none!important}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Noto Sans TC","PingFang TC",sans-serif}
+main{max-width:480px;margin:0 auto;padding:20px 16px 32px}
+.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+h1{font-size:22px;margin:0}
+button{font:inherit;color:var(--text);cursor:pointer}
+.gear{padding:8px 14px;border-radius:10px;border:1px solid var(--line);background:var(--card)}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:16px}
+.n,.chip,.seg button{border:1px solid var(--line);background:var(--card);border-radius:12px}
+.n{padding:14px 0;font-size:17px;position:relative}
+.n i{position:absolute;top:3px;right:7px;font-size:11px;font-style:normal;opacity:.75}
+.on{background:var(--acc)!important;color:var(--accT)!important;border-color:var(--acc)!important;font-weight:600}
+.seg{display:flex;gap:8px;margin-bottom:12px}
+.seg button{flex:1;padding:10px 0}
+.cnt{display:flex;align-items:center;gap:8px;margin-bottom:12px;font-size:15px}
+select{font:inherit;background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:6px 10px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:4px 14px 14px;margin-bottom:16px}
+.panel h3{font-size:14px;color:var(--mute);font-weight:500;margin:14px 0 6px}
+.panel h3 b{color:var(--text)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{padding:8px 14px;font-size:14px}
+input[type=range]{width:100%;accent-color:var(--acc)}
+.tg{display:flex;align-items:center;gap:10px;margin-top:14px;font-size:15px}
+.info{min-height:64px;display:flex;align-items:center;justify-content:center;font-size:24px;background:var(--card);border:1px solid var(--line);border-radius:12px;margin:0 0 16px;text-align:center;padding:8px}
+.big{width:100%;height:56px;font-size:18px;border:0;border-radius:14px;background:var(--acc);color:var(--accT);font-weight:700}
+.big:disabled{opacity:.4}.big.stop{background:var(--bad)}
+.quiz{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:16px}
+.quiz p{margin:0 0 10px;color:var(--mute);font-size:14px}
+.slots{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.slot{min-width:44px;text-align:center;padding:10px;border-radius:10px;border:1px dashed var(--line);font-size:17px}
+.pad{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.pad button,.sm{padding:12px 0;border-radius:10px;border:1px solid var(--line);background:#252936;font-size:16px}
+.sm{padding:10px 16px;margin-top:10px}
+.row{padding:8px 0;border-bottom:1px solid var(--line);font-size:15px;line-height:1.6}
+.row.ok b.r{color:var(--ok)}.row.bad b.r{color:var(--bad)}
+.sc{margin:12px 0 4px;font-size:15px}
+</style>
+</head>
+<body>
+<main>
+<div class="top"><h1>音感訓練</h1><button class="gear" id="gear">⚙ 設置</button></div>
+
+<div class="panel" id="set" hidden>
+ <h3>播放時間：<b id="dv">800</b> ms</h3>
+ <input type="range" id="dur" min="100" max="3000" step="50" value="800">
+ <h3>播放間隔：<b id="gv">500</b> ms</h3>
+ <input type="range" id="gap" min="100" max="3000" step="50" value="500">
+ <h3>音高（至少保留一個）</h3>
+ <div class="chips" id="octs"></div>
+ <h3>音色（至少保留一個）</h3>
+ <div class="chips" id="tims"></div>
+ <label class="tg"><input type="checkbox" id="show"> 顯示目前音名與音色（依序／隨機模式）</label>
+</div>
+
+<div class="grid" id="grid"></div>
+
+<div class="seg" id="modes">
+ <button data-m="seq" class="on">依序</button>
+ <button data-m="rnd">隨機</button>
+ <button data-m="test">測試</button>
+</div>
+<div class="cnt" id="cntbox" hidden>每題播放音數
+ <select id="cnt"></select>
+</div>
+
+<div class="info" id="info">—</div>
+<div class="quiz" id="quiz" hidden></div>
+<button class="big" id="go" disabled>播放</button>
+</main>
+<script>
+const NAMES=["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"];
+const OCT=[2,3,4,5,6];
+const TIM=["正弦波","三角波","管風琴","撥弦"];
+const S={sel:[],mode:"seq",running:false,timer:null,idx:0,phase:"idle",round:null,score:[0,0]};
+let ctx,waves;
+const $=id=>document.getElementById(id);
+const rnd=a=>a[Math.floor(Math.random()*a.length)];
+const step=()=>+$("dur").value+ +$("gap").value;
+const label=n=>NAMES[n.pc]+n.oct;
+
+function wave(h){const re=new Float32Array(h.length+1),im=new Float32Array(h.length+1);h.forEach((a,i)=>im[i+1]=a);return ctx.createPeriodicWave(re,im)}
+function makeWaves(){
+ const tri=Array.from({length:15},(_,i)=>i%2?0:(((i/2)%2)?-1:1)/((i+1)*(i+1)));
+ waves=[wave([1]),wave(tri),wave([.6,.3,.15,.08]),wave([1,.5,.3,.15])];
+}
+function opts(){
+ const g=id=>[...document.querySelectorAll("#"+id+" .chip.on")].map(b=>+b.dataset.v);
+ const o=g("octs"),t=g("tims");
+ return{o:o.length?o:[3,4,5],t:t.length?t:[0,1,2,3]};
+}
+function mk(pc){const c=opts();return{pc,oct:rnd(c.o),t:rnd(c.t)}}
+function play(n){
+ const f=440*Math.pow(2,(12*(n.oct+1)+n.pc-69)/12);
+ const dur=Math.max($("dur").value/1000,.1),t0=ctx.currentTime+.03;
+ const o=ctx.createOscillator(),g=ctx.createGain();
+ o.setPeriodicWave(waves[n.t]);o.frequency.value=f;g.gain.setValueAtTime(0,t0);
+ if(n.t===3){g.gain.linearRampToValueAtTime(.3,t0+.005);g.gain.exponentialRampToValueAtTime(.001,t0+dur)}
+ else{g.gain.linearRampToValueAtTime(.3,t0+.01);g.gain.setValueAtTime(.3,t0+dur-.04);g.gain.linearRampToValueAtTime(0,t0+dur)}
+ o.connect(g).connect(ctx.destination);o.start(t0);o.stop(t0+dur+.05);
+}
+
+/* 依序／隨機 */
+function tick(){
+ if(!S.running)return;
+ if(!S.sel.length){stop();return}
+ const pc=S.mode==="seq"?S.sel[S.idx++%S.sel.length]:rnd(S.sel);
+ const n=mk(pc);play(n);
+ $("info").textContent=$("show").checked?label(n)+"　"+TIM[n.t]:"♪";
+ S.timer=setTimeout(tick,step());
+}
+
+/* 測試 */
+function playList(list,i,done,hide){
+ if(!S.running)return;
+ if(i>=list.length){done();return}
+ const n=list[i];play(n);
+ $("info").textContent=hide?`播放中　${i+1} / ${list.length}`:`${i+1}．${label(n)}　${TIM[n.t]}`;
+ S.timer=setTimeout(()=>playList(list,i+1,done,hide),step());
+}
+function newRound(){
+ clearTimeout(S.timer);
+ const N=+$("cnt").value;
+ S.round={notes:Array.from({length:N},()=>mk(rnd(S.sel))),ans:[],pad:[...S.sel]};
+ S.phase="playing";$("quiz").hidden=true;
+ playList(S.round.notes,0,()=>{S.phase="answer";$("info").textContent="請作答";renderQuiz()},true);
+}
+function renderQuiz(){
+ const r=S.round,q=$("quiz");q.hidden=false;
+ if(S.phase==="answer"){
+  q.innerHTML=`<p>依序選出每個音的音名</p><div class="slots">`+
+   r.notes.map((_,i)=>`<span class="slot">${r.ans[i]===undefined?"?":NAMES[r.ans[i]]}</span>`).join("")+
+   `</div><div class="pad">`+r.pad.map(pc=>`<button data-a="${pc}">${NAMES[pc]}</button>`).join("")+
+   `</div><button class="sm" data-act="undo">退回一格</button>`;
+ }else{
+  q.innerHTML=r.notes.map((n,i)=>{
+   const ok=r.ans[i]===n.pc;
+   return `<div class="row ${ok?"ok":"bad"}">第 ${i+1} 個　正解 <b>${label(n)}</b>（${TIM[n.t]}）　你的答案 <b class="r">${NAMES[r.ans[i]]} ${ok?"✓":"✗"}</b></div>`;
+  }).join("")+`<div class="sc">累計答對 ${S.score[0]} / ${S.score[1]}</div><button class="big" data-act="next">下一題</button>`;
+ }
+}
+$("quiz").onclick=e=>{
+ const b=e.target.closest("button");if(!b||!S.round)return;
+ const r=S.round;
+ if(b.dataset.act==="next"){newRound();return}
+ if(S.phase!=="answer")return;
+ if(b.dataset.act==="undo"){r.ans.pop();renderQuiz();return}
+ r.ans.push(+b.dataset.a);
+ if(r.ans.length<r.notes.length){renderQuiz();return}
+ S.score[0]+=r.notes.filter((n,i)=>n.pc===r.ans[i]).length;S.score[1]+=r.notes.length;
+ S.phase="replay";renderQuiz();
+ playList(r.notes,0,()=>{$("info").textContent="正解播放完畢"},false);
+};
+
+/* 控制 */
+function start(){
+ if(!ctx){ctx=new (window.AudioContext||window.webkitAudioContext)();makeWaves()}
+ ctx.resume();S.running=true;S.idx=0;S.score=[0,0];
+ S.mode==="test"?newRound():tick();sync();
+}
+function stop(){S.running=false;S.phase="idle";clearTimeout(S.timer);$("quiz").hidden=true;$("info").textContent="—";sync()}
+function sync(){
+ const t=S.mode==="test";
+ $("go").textContent=S.running?(t?"結束測驗":"停止"):(t?"開始測驗":"播放");
+ $("go").classList.toggle("stop",S.running);
+ $("go").disabled=!S.running&&!S.sel.length;
+ $("cntbox").hidden=!t;
+ document.querySelectorAll(".n").forEach((b,pc)=>{
+  const k=S.sel.indexOf(pc);b.classList.toggle("on",k>=0);b.querySelector("i").textContent=k>=0?k+1:"";
+ });
+}
+
+/* 建立介面 */
+NAMES.forEach((nm,pc)=>{
+ const b=document.createElement("button");b.className="n";b.innerHTML=`${nm}<i></i>`;
+ b.onclick=()=>{const k=S.sel.indexOf(pc);k>=0?S.sel.splice(k,1):S.sel.push(pc);sync()};
+ $("grid").appendChild(b);
+});
+function chips(id,items){
+ items.forEach(([v,txt])=>{
+  const b=document.createElement("button");b.className="chip"+(id==="octs"&&(v<3||v>5)?"":" on");b.dataset.v=v;b.textContent=txt;
+  b.onclick=()=>{
+   const box=$(id);
+   if(b.classList.contains("on")&&box.querySelectorAll(".on").length===1)return;
+   b.classList.toggle("on");
+  };
+  $(id).appendChild(b);
+ });
+}
+chips("octs",OCT.map(o=>[o,`八度 ${o}`]));
+chips("tims",TIM.map((n,i)=>[i,n]));
+for(let i=1;i<=10;i++){const o=document.createElement("option");o.value=o.textContent=i;if(i===4)o.selected=true;$("cnt").appendChild(o)}
+document.querySelectorAll("#modes button").forEach(b=>b.onclick=()=>{
+ stop();S.mode=b.dataset.m;
+ document.querySelectorAll("#modes button").forEach(x=>x.classList.toggle("on",x===b));sync();
+});
+$("gear").onclick=()=>{$("set").hidden=!$("set").hidden};
+$("dur").oninput=e=>$("dv").textContent=e.target.value;
+$("gap").oninput=e=>$("gv").textContent=e.target.value;
+$("go").onclick=()=>S.running?stop():start();
+sync();
+</script>
+</body>
+</html>
