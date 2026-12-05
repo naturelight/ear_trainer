@@ -54,6 +54,8 @@ input[type=range]{width:100%;accent-color:var(--acc)}
  <input type="range" id="dur" min="100" max="3000" step="50" value="800">
  <h3>播放間隔：<b id="gv">500</b> ms</h3>
  <input type="range" id="gap" min="100" max="3000" step="50" value="500">
+ <h3>音量：<b id="vv">80</b>%</h3>
+ <input type="range" id="vol" min="0" max="100" step="1" value="80">
  <h3>音高（至少保留一個）</h3>
  <div class="chips" id="octs"></div>
  <h3>音色（至少保留一個）</h3>
@@ -81,7 +83,8 @@ const NAMES=["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"];
 const OCT=[2,3,4,5,6];
 const TIM=["正弦波","三角波","管風琴","撥弦"];
 const S={sel:[],mode:"seq",running:false,timer:null,idx:0,phase:"idle",round:null,score:[0,0]};
-let ctx,waves;
+let ctx,waves,master;
+const setVol=()=>{if(master)master.gain.value=Math.pow($("vol").value/100,2)};
 const $=id=>document.getElementById(id);
 const rnd=a=>a[Math.floor(Math.random()*a.length)];
 const step=()=>+$("dur").value+ +$("gap").value;
@@ -105,7 +108,7 @@ function play(n){
  o.setPeriodicWave(waves[n.t]);o.frequency.value=f;g.gain.setValueAtTime(0,t0);
  if(n.t===3){g.gain.linearRampToValueAtTime(.3,t0+.005);g.gain.exponentialRampToValueAtTime(.001,t0+dur)}
  else{g.gain.linearRampToValueAtTime(.3,t0+.01);g.gain.setValueAtTime(.3,t0+dur-.04);g.gain.linearRampToValueAtTime(0,t0+dur)}
- o.connect(g).connect(ctx.destination);o.start(t0);o.stop(t0+dur+.05);
+ o.connect(g).connect(master);o.start(t0);o.stop(t0+dur+.05);
 }
 
 /* 依序／隨機 */
@@ -162,7 +165,7 @@ $("quiz").onclick=e=>{
 
 /* 控制 */
 function start(){
- if(!ctx){ctx=new (window.AudioContext||window.webkitAudioContext)();makeWaves()}
+ if(!ctx){ctx=new (window.AudioContext||window.webkitAudioContext)();makeWaves();master=ctx.createGain();master.connect(ctx.destination);setVol()}
  ctx.resume();S.running=true;S.idx=0;S.score=[0,0];
  S.mode==="test"?newRound():tick();sync();
 }
@@ -205,6 +208,7 @@ document.querySelectorAll("#modes button").forEach(b=>b.onclick=()=>{
 $("gear").onclick=()=>{$("set").hidden=!$("set").hidden};
 $("dur").oninput=e=>$("dv").textContent=e.target.value;
 $("gap").oninput=e=>$("gv").textContent=e.target.value;
+$("vol").oninput=e=>{$("vv").textContent=e.target.value;setVol()};
 $("go").onclick=()=>S.running?stop():start();
 sync();
 </script>
