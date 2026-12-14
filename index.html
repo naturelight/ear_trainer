@@ -86,9 +86,11 @@ h1{color:#cfe0ff}
  <h3>播放時間：<b id="dv">800</b> ms</h3>
  <input type="range" id="dur" min="100" max="3000" step="50" value="800">
  <h3>播放間隔：<b id="gv">500</b> ms</h3>
- <input type="range" id="gap" min="100" max="3000" step="50" value="500">
+ <input type="range" id="gap" min="100" max="3000" step="50" value="1000">
  <h3>音量：<b id="vv">80</b>%</h3>
  <input type="range" id="vol" min="0" max="100" step="1" value="80">
+ <h3>低音補償：<b id="cv">60</b>%</h3>
+ <input type="range" id="comp" min="0" max="100" step="5" value="60">
  <h3>音高（至少保留一個）</h3>
  <div class="chips" id="octs"></div>
  <h3>音色（至少保留一個）</h3>
@@ -116,7 +118,8 @@ const NAMES=["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"];
 const OCT=[2,3,4,5,6];
 const TIM=["正弦波","三角波","管風琴","撥弦"];
 const S={sel:[],mode:"seq",running:false,timer:null,idx:0,phase:"idle",round:null,score:[0,0]};
-let ctx,waves,master;
+let ctx,waves,waves2,master;
+const comp=f=>Math.pow(1000/f,.3*$("comp").value/100);
 const setVol=()=>{if(master)master.gain.value=Math.pow($("vol").value/100,2)};
 const $=id=>document.getElementById(id);
 const rnd=a=>a[Math.floor(Math.random()*a.length)];
@@ -132,6 +135,7 @@ function wave(h){const re=new Float32Array(h.length+1),im=new Float32Array(h.len
 function makeWaves(){
  const tri=Array.from({length:15},(_,i)=>i%2?0:(((i/2)%2)?-1:1)/((i+1)*(i+1)));
  waves=[wave([1]),wave(tri),wave([.6,.3,.15,.08]),wave([1,.5,.3,.15])];
+ waves2=[wave([1,.7,.5,.3,.15]),wave([1,.5,.45,.3,.25,.12]),wave([.5,.5,.4,.3,.2,.1]),wave([1,.8,.6,.4,.2])];
 }
 function opts(){
  const g=id=>[...document.querySelectorAll("#"+id+" .chip.on")].map(b=>+b.dataset.v);
@@ -141,11 +145,11 @@ function opts(){
 function mk(pc){const c=opts();return{pc,oct:rnd(c.o),t:rnd(c.t)}}
 function play(n){
  const f=440*Math.pow(2,(12*(n.oct+1)+n.pc-69)/12);
- const dur=Math.max($("dur").value/1000,.1),t0=ctx.currentTime+.03;
+ const dur=Math.max($("dur").value/1000,.1),t0=ctx.currentTime+.03,P=.3*comp(f);
  const o=ctx.createOscillator(),g=ctx.createGain();
- o.setPeriodicWave(waves[n.t]);o.frequency.value=f;g.gain.setValueAtTime(0,t0);
- if(n.t===3){g.gain.linearRampToValueAtTime(.3,t0+.005);g.gain.exponentialRampToValueAtTime(.001,t0+dur)}
- else{g.gain.linearRampToValueAtTime(.3,t0+.01);g.gain.setValueAtTime(.3,t0+dur-.04);g.gain.linearRampToValueAtTime(0,t0+dur)}
+ o.setPeriodicWave((f<200&&$("comp").value>0?waves2:waves)[n.t]);o.frequency.value=f;g.gain.setValueAtTime(0,t0);
+ if(n.t===3){g.gain.linearRampToValueAtTime(P,t0+.005);g.gain.exponentialRampToValueAtTime(.001,t0+dur)}
+ else{g.gain.linearRampToValueAtTime(P,t0+.01);g.gain.setValueAtTime(P,t0+dur-.04);g.gain.linearRampToValueAtTime(0,t0+dur)}
  o.connect(g).connect(master);o.start(t0);o.stop(t0+dur+.05);
 }
 
@@ -203,7 +207,7 @@ $("quiz").onclick=e=>{
 
 /* 控制 */
 function start(){
- if(!ctx){ctx=new (window.AudioContext||window.webkitAudioContext)();makeWaves();master=ctx.createGain();master.connect(ctx.destination);setVol()}
+ if(!ctx){ctx=new (window.AudioContext||window.webkitAudioContext)();makeWaves();master=ctx.createGain();const lp=ctx.createBiquadFilter();lp.type="lowpass";lp.frequency.value=7000;const cp=ctx.createDynamicsCompressor();cp.threshold.value=-18;cp.knee.value=12;cp.ratio.value=4;cp.attack.value=.003;cp.release.value=.15;master.connect(lp);lp.connect(cp);cp.connect(ctx.destination);setVol()}
  ctx.resume();S.running=true;S.idx=0;S.score=[0,0];
  S.mode==="test"?newRound():tick();sync();
 }
@@ -248,6 +252,7 @@ $("gear").onclick=()=>{$("set").hidden=!$("set").hidden};
 $("dur").oninput=e=>$("dv").textContent=e.target.value;
 $("gap").oninput=e=>$("gv").textContent=e.target.value;
 $("vol").oninput=e=>{$("vv").textContent=e.target.value;setVol()};
+$("comp").oninput=e=>$("cv").textContent=e.target.value;
 $("go").onclick=()=>S.running?stop():start();
 sync();
 </script>
